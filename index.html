@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Snake Arena Online - Pasti Jalan</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { background: #111; color: white; font-family: sans-serif; text-align: center; margin: 0; overflow: hidden; }
+        canvas { background: #000; border: 3px solid #333; display: block; margin: 10px auto; max-width: 90vw; }
+        .status { padding: 5px; font-weight: bold; }
+        .online { color: #0f0; }
+        .offline { color: #f00; }
+        .btn-pad { display: grid; grid-template-columns: repeat(3, 60px); gap: 10px; justify-content: center; margin-top: 10px; }
+        button { width: 60px; height: 60px; font-size: 18px; cursor: pointer; background: #444; color: white; border: none; border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <div id="statusLabel" class="status offline">🔴 STATUS: DISCONNECTED (Server mati?)</div>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <div class="btn-pad">
+        <div></div><button onclick="sendDir(0,-1)">UP</button><div></div>
+        <button onclick="sendDir(-1,0)">LEFT</button><button onclick="sendDir(0,1)">DOWN</button><button onclick="sendDir(1,0)">RIGHT</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const statusLabel = document.getElementById('statusLabel');
+        const SCALE = 20;
+
+      // Gunakan IP laptopmu agar perangkat lain bisa melihat servernya
+const serverURL = 'ws://192.168.1.17:8080';
+        let ws;
+
+        function connect() {
+            ws = new WebSocket(serverURL);
+
+            ws.onopen = () => {
+                statusLabel.innerText = "🟢 STATUS: CONNECTED!";
+                statusLabel.className = "status online";
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === 'update') draw(data);
+            };
+
+            ws.onclose = () => {
+                statusLabel.innerText = "🔴 STATUS: DISCONNECTED (Reconnecting...)";
+                statusLabel.className = "status offline";
+                setTimeout(connect, 2000); // Coba konek lagi tiap 2 detik
+            };
+        }
+
+        function sendDir(x, y) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'direction', dir: { x, y } }));
+            }
+        }
+
+        function draw(data) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Food
+            ctx.fillStyle = "red";
+            ctx.fillRect(data.food.x * SCALE, data.food.y * SCALE, SCALE-2, SCALE-2);
+
+            // Draw Players
+            for (let id in data.players) {
+                const p = data.players[id];
+                ctx.fillStyle = p.color;
+                p.body.forEach((part, i) => {
+                    ctx.globalAlpha = i === 0 ? 1 : 0.6; // Kepala lebih terang
+                    ctx.fillRect(part.x * SCALE, part.y * SCALE, SCALE-2, SCALE-2);
+                });
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        window.addEventListener('keydown', e => {
+            if (e.key === 'ArrowUp') sendDir(0, -1);
+            if (e.key === 'ArrowDown') sendDir(0, 1);
+            if (e.key === 'ArrowLeft') sendDir(-1, 0);
+            if (e.key === 'ArrowRight') sendDir(1, 0);
+        });
+
+        connect();
+    </script>
+</body>
+</html>
